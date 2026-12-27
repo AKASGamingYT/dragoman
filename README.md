@@ -35,6 +35,7 @@ your UniFi gear.
 | **Horaco**, Sodola, keepLINK and similar 2.5G | Show and change: starting point | Showing: a real HC-SWTGW218AS. Changing: the makers' firmware in an emulator only | [horaco](docs/horaco.md) |
 | **TP-Link Omada, Netgear**, others with SNMP | Show only: starting point | Two real Netgear GS348T; no report from a TP-Link yet | [snmp](docs/snmp.md) |
 | **Older Cisco Catalysts** with classic IOS: 2960, 3560, 3750 | Show: starting point. Change: new, off by default | Showing: a real 3560V2 and three 2960-X. Changing: one real 2960-X (VLANs, tagging, names) | [snmp](docs/snmp.md#classic-ios), [changing it](docs/catalyst-snmp.md) |
+| **EnGenius Private Cloud (EPC)** APs | Show only: starting point | Four real APs (EWS356-FIT, EWS276-FIT) on EPC 1.8.8 and a UCG Fiber | [engenius](docs/engenius.md) |
 
 **Have a Cisco SG350, a Catalyst 3650, or an older Catalyst you want to change from UniFi? Testers wanted.** They are new in 0.23.0. We have no report from a real SG350 or 3650 yet, and
 one of changing an older Catalyst. Nothing is changed until you turn that on, so start by only looking, and send a [hardware report](https://github.com/wmcparla/dragoman/issues/new?template=hardware-report.md).

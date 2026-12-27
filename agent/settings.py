@@ -21,7 +21,7 @@ import portcfg
 
 EX_CONFIG = 78   # sysexits.h: configuration error
 # A variable with one of these prefixes that is not in SPEC is a typo or a leftover, never ignored silently.
-PREFIXES = ("DEVICE_", "CISCO_", "ROUTEROS_", "SWOS_", "TPLINK_", "HORACO_", "RTLP_", "JUNOS_", "FASTIRON_", "EDGESWITCH_", "SG350_", "SNMP_", "GS348T_", "CATALYST_", "CONTROLLER_", "HEARTBEAT_")
+PREFIXES = ("DEVICE_", "CISCO_", "ROUTEROS_", "SWOS_", "TPLINK_", "HORACO_", "RTLP_", "JUNOS_", "FASTIRON_", "EDGESWITCH_", "SG350_", "SNMP_", "GS348T_", "CATALYST_", "EPC_", "CONTROLLER_", "HEARTBEAT_")
 
 
 class Setting(NamedTuple):
@@ -166,7 +166,7 @@ SPEC = [
     Setting("STATE_DIR", "/state", "all", None,
             "Where the agent keeps its key, the controller's config texts, its message log, the heartbeat and the "
             "switch's pinned identity. Mount a volume here; it must be writable by the container's user (uid 1000)."),
-    Setting("DEVICE_BACKEND", "sim", "all", choice("sim", "cisco", "routeros", "swos", "tplink", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg350", "snmp"),
+    Setting("DEVICE_BACKEND", "sim", "all", choice("sim", "cisco", "routeros", "swos", "tplink", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg350", "snmp", "engenius"),
             "`sim` (a simulated switch with made-up traffic), `cisco` (a Catalyst, `docs/cisco.md`), `routeros` (a "
             "MikroTik, `docs/routeros.md`), `swos` (a MikroTik on SwOS Lite, `docs/swos.md`), "
             "`tplink` (a TP-Link Easy Smart, `docs/tplink.md`), `horaco` (a Horaco or the same switch under another brand, "
@@ -498,6 +498,19 @@ SPEC = [
     Setting("EDGESWITCH_REPIN", "0", "edgeswitch", flag,
             "`1` replaces the pinned SSH host key with what the switch presents next, once per start; unset it "
             "afterwards."),
+    # EnGenius Private Cloud (EPC) read-only access point backend
+    Setting("EPC_URL", None, "engenius", inform_url, "The EPC controller's base URL, e.g. `https://engenius.example.com`.", required=True),
+    Setting("EPC_EMAIL", None, "engenius", None, "EPC login email.", required=True),
+    Setting("EPC_PASSWORD", None, "engenius", None, "EPC login password.", secret=True, required=True),
+    Setting("EPC_TIMEZONE", "UTC", "engenius", None, "Timezone header sent to `/api/v1/user/auth`."),
+    Setting("EPC_TLS_PIN", "0", "engenius", flag, "`1` pins a self-signed TLS certificate on first use (`pin.py`) instead of validating against system CAs."),
+    Setting("EPC_REPIN", "0", "engenius", flag, "`1` replaces the pinned TLS certificate once per start (when `EPC_TLS_PIN=1`); unset it afterwards."),
+    Setting("EPC_AP_MAC", None, "engenius", mac, "Target AP MAC address on EPC (recommended when EPC manages multiple APs).", empty_ok=True),
+    Setting("EPC_AP_ID", None, "engenius", None, "Target AP ID on EPC (alternative to `EPC_AP_MAC`).", empty_ok=True),
+    Setting("EPC_AP_NAME", None, "engenius", None, "Target AP name on EPC (alternative to `EPC_AP_MAC`).", empty_ok=True),
+    Setting("EPC_ACTIVE_WINDOW", "300", "engenius", integer(30, 86400), "Seconds behind AP `last_seen` for a client to count as connected."),
+    Setting("EPC_UPLINK_MAC", None, "engenius", mac, "Optional upstream switch MAC address reported in `lldp_table` for UniFi topology placement.", empty_ok=True),
+    Setting("EPC_UPLINK_PORT", None, "engenius", integer(1), "Optional upstream switch port number paired with `EPC_UPLINK_MAC`.", empty_ok=True),
     # SNMP backend (read-only)
     Setting("SNMP_HOST", None, "snmp", host, "The switch's management address.", required=True),
     Setting("SNMP_PORT", "161", "snmp", integer(1, 65535), "Its SNMP port."),
@@ -545,7 +558,7 @@ SPEC = [
 BY_NAME = {s.name: s for s in SPEC}
 SCOPES = {"all": "all", "real": "all but sim", "sim": "sim", "cisco": "cisco", "routeros": "routeros",
           "swos": "swos", "tplink": "tplink", "horaco": "horaco", "rtlplayground": "rtlplayground", "junos": "junos", "fastiron": "fastiron", "edgeswitch": "edgeswitch", "sg350": "sg350",
-          "snmp": "snmp", "image": "health check"}
+          "snmp": "snmp", "engenius": "engenius", "image": "health check"}
 
 
 # --- checking ----------------------------------------------------------------------------------------------------
