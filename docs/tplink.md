@@ -18,6 +18,10 @@ Turn on 802.1Q VLAN on the switch first (that deletes its port-based VLANs, so t
   you do not trust at its address. Using the web page yourself while the agent runs may end your login or the agent's.
 - After a refused login the agent waits ten minutes before it tries again.
 
+With `TPLINK_READ_ONLY=1` the agent only shows the switch. The switch takes changes as ordinary GET requests, so the agent does not
+go by the method: it asks for the login, the logout and the four pages it reads, and refuses everything else before it
+opens a connection. The controller is offered no VLANs; a port turned off in it is logged as a difference and not sent.
+
 ## Where the agent may run
 
 > **After a lockout, only turning the switch off and on brings it back.** By itself the agent protects **only the uplink's
@@ -43,6 +47,9 @@ would be refused, and why.
 | native VLAN | the port's PVID, and its untagged membership in that VLAN |
 | tagged VLANs | tagged membership in the 802.1Q VLANs, which are made as `VLAN<id>` and deleted when no port is left in them |
 | port disabled | Status on the Port Setting page |
+
+A port switched off in the controller keeps its VLANs on the switch. UniFi forgets them: switched on again, the port asks for every
+VLAN, and the agent gives it them, as UniFi asks. Choose the port's VLANs again when you switch it on.
 
 At most 32 VLANs. Speed, flow control, IGMP snooping, QoS, mirroring and loop prevention stay as they are. Port names
 exist in UniFi only. Not translated: link aggregation (the agent sends nothing while a port is in one), a port without an

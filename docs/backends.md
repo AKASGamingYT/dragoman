@@ -13,6 +13,7 @@ These exist; each guide says what it has run on.
 | `cisco` | Catalyst | `cisco.py`, `cisco_*.py` | `docs/cisco.md` |
 | `routeros` | MikroTik RouterOS 7 | `routeros.py` | `docs/routeros.md` |
 | `swos` | MikroTik SwOS Lite | `swos.py` | `docs/swos.md` |
+| `swos_full` | MikroTik full SwOS | `swos_full.py`, `swos_full_plan.py` | `docs/swos_full.md` |
 | `tplink` | TP-Link Easy Smart | `tplink.py` | `docs/tplink.md` |
 | `horaco` | Horaco and the same under other brands | `horaco.py`, `horaco_more.py` | `docs/horaco.md` |
 | `rtlplayground` | RTL8372 and RTL8373 on RTLPlayground | `rtlplayground.py`, `rtlplayground_client.py` | `docs/rtlplayground.md` |

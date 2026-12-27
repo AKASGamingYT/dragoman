@@ -100,8 +100,8 @@ at the top. These exist and need somebody with the hardware:
 
 - **MikroTik RouterOS 7** exists, and has made changes on a virtual MikroTik only (`docs/routeros.md`): reports from real
   switches, trying its PoE (`ROUTEROS_POE`), and isolation and storm control, are what it needs next.
-- **MikroTik SwOS Lite** (`docs/swos.md`) and **TP-Link Easy Smart** (`docs/tplink.md`) have each run on one switch: reports from
-  other models are what they need next.
+- **MikroTik SwOS Lite** (`docs/swos.md`), **full SwOS** (`docs/swos_full.md`) and **TP-Link Easy Smart** (`docs/tplink.md`) have each
+  run on one switch: reports from other models are what they need next.
 - **Horaco** and the same switches under other brands (`docs/horaco.md`): showing has run on one HC-SWTGW218AS, changing on the
   vendors' firmware in an emulator only. A dry run on a physical one comes first, then writing on a port that does not matter, and
   reports from other models. PoE is missing.

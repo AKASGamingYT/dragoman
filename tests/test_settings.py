@@ -78,7 +78,7 @@ class OtherBackends(unittest.TestCase):
 
 
 class Withholding(unittest.TestCase):
-    CLASSES = {"routeros": "RouterOSBackend", "swos": "SwosBackend", "tplink": "TplinkBackend", "horaco": "HoracoBackend",
+    CLASSES = {"routeros": "RouterOSBackend", "swos": "SwosBackend", "swos_full": "SwosFullBackend", "tplink": "TplinkBackend", "horaco": "HoracoBackend",
                "rtlplayground": "RtlPlaygroundBackend", "junos": "JunosBackend", "fastiron": "FastIronBackend",
                "edgeswitch": "EdgeSwitchBackend", "sg350": "SG350Backend", "snmp": "SnmpBackend", "gs348t": "GS348TBackend",
                "catalyst": "CatalystBackend"}
@@ -141,7 +141,7 @@ class Examples(unittest.TestCase):
         secrets = {"CISCO_USER": "admin"}
         for name in sorted(n for n in os.listdir(examples) if n.endswith(".env")):
             env = env_file(os.path.join(examples, name))
-            secret = {s.name: "x" for s in settings.SPEC if s.secret and s.required and s.scope == env["DEVICE_BACKEND"]}
+            secret = {s.name: "x" for s in settings.SPEC if s.secret and s.required and env["DEVICE_BACKEND"] in settings.SCOPES[s.scope].split(", ")}
             with self.subTest(name):
                 self.assertEqual(settings.validate(env | secret | (secrets if env["DEVICE_BACKEND"] == "cisco" else {})), ([], []))
         self.assertEqual(set(env_file(os.path.join(examples, "secrets", "switch-a.env.example"))),
@@ -176,7 +176,7 @@ class Validate(unittest.TestCase):
                "HEARTBEAT_MAX_AGE": "5"}
         errs = "\n".join(self.errors(env))
         for name in ("DEVICE_SSH_PORT='70000': must be 1-65535",
-                     "DEVICE_BACKEND='simulated': must be one of sim, cisco, routeros, swos, tplink, horaco, rtlplayground, junos, fastiron, edgeswitch, sg350, snmp",
+                     "DEVICE_BACKEND='simulated': must be one of sim, cisco, routeros, swos, swos_full, tplink, horaco, rtlplayground, junos, fastiron, edgeswitch, sg350, snmp",
                      "DEVICE_MAC='01:00:5e:00:00:01': is a multicast", "DEVICE_IP='controller': must be an IPv4",
                      "INFORM_URL='controller:8080'", "DEVICE_SYSID='0xeb36': must be a whole number",
                      "HEARTBEAT_MAX_AGE='5': must be at least 30"):

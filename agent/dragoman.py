@@ -797,6 +797,9 @@ def main():
     elif kind == "swos":
         from swos import SwosBackend
         ports = SwosBackend(STATE_DIR, mac=MAC)
+    elif kind == "swos_full":
+        from swos_full import SwosFullBackend
+        ports = SwosFullBackend(STATE_DIR, mac=MAC)
     elif kind == "tplink":
         from tplink import TplinkBackend
         ports = TplinkBackend(STATE_DIR, mac=MAC)
