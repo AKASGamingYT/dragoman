@@ -22,7 +22,8 @@ enum {
     R_LINK = 0x1352, R_CODE_AT = 0xE000,
 };
 // The mailbox, as in carrier.c
-enum { BEAT, COUNTS, IN_SEQ, IN_ACK, IN, OUT_SEQ = IN + 18, OUT_ACK, OUT_PORTS, OUT_FLAGS, OUT = OUT_FLAGS + 4 };
+enum { BEAT, COUNTS, IN_SEQ, IN_ACK, IN, OUT_SEQ = IN + 18, OUT_ACK, OUT_PORTS, OUT_FLAGS, OUT = OUT_FLAGS + 4, DEAF = OUT + 18 };
+enum { MARK = 0xA6 };                  // this program's, in the upper half of BEAT; an older one, left running by the firmware before, has another and is replaced
 enum { STEP_MS = 100, SILENT_MS = 3000 };
 
 static SemaphoreHandle_t lock;         // over want, wanted and shown
@@ -79,11 +80,11 @@ static bool load(void)
 static bool alive(void)
 {
     uint16_t a = rd(box(BEAT));
-    if (a >> 8 != 0xA5) return false;
+    if (a >> 8 != MARK) return false;
     for (int i = 0; i < 20; i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         uint16_t b = rd(box(BEAT));
-        if (b >> 8 != 0xA5) return false;
+        if (b >> 8 != MARK) return false;
         if (a != b) return true;
     }
     return false;
@@ -178,6 +179,7 @@ static void run(void *arg)
     bool on = false;
     uint8_t seen = 0;
     uint16_t set = 0xFFFF, beat = 0;
+    int deaf = -1;                     // ports whose packets the chip's program drops; -1: not told yet
     int64_t second = 0, beat_at = 0;
     for (;; vTaskDelay(pdMS_TO_TICKS(on ? STEP_MS : 500))) {
         xSemaphoreTake(lock, portMAX_DELAY);
@@ -213,6 +215,7 @@ static void run(void *arg)
             wr(box(IN_ACK), seen = rd(box(IN_SEQ)));
             if (failed) continue;
             on = true;
+            deaf = -1;
             beat_at = second = now = esp_timer_get_time() / 1000;
             ESP_LOGI(TAG, "on, priority %u", have.priority);
         }
@@ -223,6 +226,12 @@ static void run(void *arg)
             if (!failed) stp_link(&stp, p, s & 0x10, (const int[]){10, 100, 1000, 0}[s & 3], s & 4);
         }
         if (!failed) fetch(&seen);
+        int none = 0;                  // the chip goes on passing the packets of a port that is shut, and each one costs the bus a tenth of a second
+        for (int p = 0; p < SW_PORTS; p++) none |= (!have.port[p].on || stp.port[p].tripped) << p;
+        if (none != deaf && !failed) {
+            wr(box(DEAF), none);
+            if (!failed) deaf = none;
+        }
         bus_unlock();
         while (now - second >= 1000) {
             stp_second(&stp);
@@ -245,7 +254,7 @@ static void run(void *arg)
         post();
         uint16_t b = rd(box(BEAT));
         bus_unlock();
-        if (b != beat && b >> 8 == 0xA5) beat = b, beat_at = now;
+        if (b != beat && b >> 8 == MARK) beat = b, beat_at = now;
         if (now - beat_at > SILENT_MS) {
             ESP_LOGW(TAG, "the program in the switch chip is gone; starting again");
             on = false;
