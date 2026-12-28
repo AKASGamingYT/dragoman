@@ -23,6 +23,7 @@ These exist; each guide says what it has run on.
 | `edgeswitch` | Ubiquiti EdgeSwitch | `edgeswitch.py`, `edgeswitch_plan.py` | `docs/edgeswitch.md` |
 | `sg200` | Cisco SG200-08P and SG200-08, read-only | `sg200.py`, `sg200_web.py` | `docs/sg200.md` |
 | `sg350` | Cisco 350 and 550 series | `sg350.py`, `sg350_plan.py` | `docs/sg350.md` |
+| `netgear_nsdp` | Netgear ProSAFE Plus (GS108PEv2, GS116Ev2, JGS516PE; JGS516PE untested) | `netgear_nsdp.py` | `docs/netgear-nsdp.md` |
 | `snmp` | others, read-only; a Netgear GS348T can be changed | `snmp.py`, `gs348t.py` | `docs/snmp.md`, `docs/gs348t.md` |
 | `engenius` | EnGenius Private Cloud (EPC) APs, read-only | `engenius.py` | `docs/engenius.md` |
 

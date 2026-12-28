@@ -21,7 +21,7 @@ import portcfg
 
 EX_CONFIG = 78   # sysexits.h: configuration error
 # A variable with one of these prefixes that is not in SPEC is a typo or a leftover, never ignored silently.
-PREFIXES = ("DEVICE_", "CISCO_", "ROUTEROS_", "SWOS_", "TPLINK_", "ZYXEL_", "HORACO_", "RTLP_", "JUNOS_", "FASTIRON_", "EDGESWITCH_", "SG200_", "SG350_", "SNMP_", "GS348T_", "CATALYST_", "EPC_", "CONTROLLER_", "HEARTBEAT_")
+PREFIXES = ("DEVICE_", "CISCO_", "ROUTEROS_", "SWOS_", "TPLINK_", "ZYXEL_", "HORACO_", "RTLP_", "JUNOS_", "FASTIRON_", "EDGESWITCH_", "SG200_", "SG350_", "SNMP_", "GS348T_", "CATALYST_", "EPC_", "NETGEAR_", "CONTROLLER_", "HEARTBEAT_")
 
 
 class Setting(NamedTuple):
@@ -125,6 +125,15 @@ def port_numbers(v):
     portcfg.port_numbers(v)
 
 
+def nsdp_password(v):
+    try:
+        v.encode("ascii")
+    except UnicodeEncodeError:
+        raise ValueError("must be ASCII") from None
+    if len(v) > 19:
+        raise ValueError("must be at most 19 characters")
+
+
 def index_list(v):
     if v != "auto" and not re.fullmatch(r"[0-9]{1,10}(-[0-9]{1,10})?(,[0-9]{1,10}(-[0-9]{1,10})?)*", v):
         raise ValueError("must be auto, or interface numbers like 1-24,49-52")
@@ -166,7 +175,7 @@ SPEC = [
     Setting("STATE_DIR", "/state", "all", None,
             "Where the agent keeps its key, the controller's config texts, its message log, the heartbeat and the "
             "switch's pinned identity. Mount a volume here; it must be writable by the container's user (uid 1000)."),
-    Setting("DEVICE_BACKEND", "sim", "all", choice("sim", "cisco", "routeros", "swos", "swos_full", "tplink", "zyxel", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg350", "snmp", "engenius", "sg200"),
+    Setting("DEVICE_BACKEND", "sim", "all", choice("sim", "cisco", "routeros", "swos", "swos_full", "tplink", "zyxel", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg350", "snmp", "engenius", "sg200", "netgear_nsdp"),
             "`sim` (a simulated switch with made-up traffic), `cisco` (a Catalyst, `docs/cisco.md`), `routeros` (a "
             "MikroTik, `docs/routeros.md`), `swos` (a MikroTik on SwOS Lite, `docs/swos.md`), "
             "`swos_full` (a MikroTik on full SwOS, `docs/swos_full.md`), "
@@ -175,8 +184,9 @@ SPEC = [
             "`junos` (a Juniper EX or QFX, `docs/junos.md`), `fastiron` (a Brocade or Ruckus ICX, `docs/fastiron.md`), "
             "`edgeswitch` (a Ubiquiti EdgeSwitch, `docs/edgeswitch.md`), `sg200` (an eight-port Cisco SG200, read-only, "
             "`docs/sg200.md`), `sg350` (a Cisco of the 350 and 550 series, "
-            "`docs/sg350.md`) or `snmp` (TP-Link Omada, Netgear "
-            "and others, read-only but for the GS348T and older Catalysts, `docs/snmp.md`)."),
+            "`docs/sg350.md`), `snmp` (TP-Link Omada, Netgear "
+            "and others, read-only but for the GS348T and older Catalysts, `docs/snmp.md`) or `netgear_nsdp` (a Netgear "
+            "ProSAFE Plus over NSDP, `docs/netgear-nsdp.md`)."),
     Setting("DEVICE_MAC", None, "all", mac,
             "The device's identity. Use a Ubiquiti OUI (recent Protect releases refuse other prefixes and Network "
             "may follow) with the low three bytes derived from something stable, e.g. a hash of the switch's "
@@ -388,6 +398,27 @@ SPEC = [
             "(`docs/zyxel.md`, \"Where the agent may run\").", empty_ok=True),
     Setting("ZYXEL_APPLY", "0", "zyxel", flag, "`1` applies the translated VLANs; `0` only logs what it would send."),
     Setting("ZYXEL_READ_ONLY", "0", "zyxel", flag, "`1` only shows the switch: the controller is offered no VLANs."),
+    # Netgear NSDP backend (GS108PEv2, GS116Ev2, JGS516PE)
+    Setting("NETGEAR_NSDP_HOST", None, "netgear_nsdp", host, "The switch's management address.", required=True),
+    Setting("NETGEAR_NSDP_PORT", "63322", "netgear_nsdp", integer(1, 65535), "The switch's NSDP UDP port (63322)."),
+    Setting("NETGEAR_NSDP_CLIENT_PORT", "63321", "netgear_nsdp", integer(1, 65535),
+            "The local UDP port bound for NSDP requests/replies (63321). One agent per host/port."),
+    Setting("NETGEAR_NSDP_PW", None, "netgear_nsdp", nsdp_password,
+            "The switch's admin password (read-only runs require it too). ASCII, at most 19 characters. It is XOR-obfuscated on the wire; keep it in an env file.",
+            secret=True, required=True),
+    Setting("NETGEAR_NSDP_UPLINK", None, "netgear_nsdp", integer(1, 48),
+            "Port number of the uplink: its link and untagged VLAN are never changed.", required=True),
+    Setting("NETGEAR_NSDP_UPLINK_CHASSIS_MAC", None, "netgear_nsdp", mac,
+            "Optional: MAC address of the device directly connected to NETGEAR_NSDP_UPLINK (for example the upstream UniFi switch). "
+            "When set, the agent reports a synthetic LLDP neighbour on that port so the controller can place this switch in its topology; "
+            "the GS116Ev2/JGS516PE have no LLDP. Requires NETGEAR_NSDP_UPLINK_PORT_ID.", empty_ok=True),
+    Setting("NETGEAR_NSDP_UPLINK_PORT_ID", None, "netgear_nsdp", None,
+            "Optional: the upstream device's port id for the synthetic LLDP neighbour (for a UniFi switch, e.g. `Port 2`). "
+            "Required when NETGEAR_NSDP_UPLINK_CHASSIS_MAC is set.", empty_ok=True),
+    Setting("NETGEAR_NSDP_PROTECT", None, "netgear_nsdp", port_numbers,
+            "Ports the agent must never change, e.g. `3,5-7`: a config that would change anything on one is refused whole.",
+            empty_ok=True),
+    Setting("NETGEAR_NSDP_APPLY", "0", "netgear_nsdp", flag, "`1` applies the translated config; `0` only logs what differs."),
     # Horaco backend
     Setting("HORACO_HOST", None, "horaco", host, "The switch's management address.", required=True),
     Setting("HORACO_PORT", "80", "horaco", integer(1, 65535), "The port of its web page (HTTP only)."),
@@ -601,7 +632,7 @@ SPEC = [
 BY_NAME = {s.name: s for s in SPEC}
 SCOPES = {"all": "all", "real": "all but sim", "sim": "sim", "cisco": "cisco", "routeros": "routeros",
           "swos": "swos", "swos_full": "swos_full", "swos_any": "swos, swos_full", "tplink": "tplink", "zyxel": "zyxel", "horaco": "horaco", "rtlplayground": "rtlplayground", "junos": "junos", "fastiron": "fastiron", "edgeswitch": "edgeswitch", "sg350": "sg350",
-          "sg200": "sg200", "snmp": "snmp", "engenius": "engenius", "image": "health check"}
+          "sg200": "sg200", "netgear_nsdp": "netgear_nsdp", "snmp": "snmp", "engenius": "engenius", "image": "health check"}
 
 
 # --- checking ----------------------------------------------------------------------------------------------------
@@ -714,6 +745,12 @@ def validate(env):
             errors.append("ZYXEL_APPLY=1: not possible with ZYXEL_READ_ONLY=1")
     if backend == "swos_full" and env.get("SWOS_APPLY") == "1":
         warnings.append("SWOS_APPLY=1: changing a switch on full SwOS is only tried on one switch (docs/swos_full.md)")
+    if backend == "netgear_nsdp":
+        chassis = bool(env.get("NETGEAR_NSDP_UPLINK_CHASSIS_MAC"))
+        port_id = bool(env.get("NETGEAR_NSDP_UPLINK_PORT_ID"))
+        if chassis != port_id:
+            errors.append("NETGEAR_NSDP_UPLINK_CHASSIS_MAC and NETGEAR_NSDP_UPLINK_PORT_ID: set both together "
+                          "(synthetic LLDP needs the upstream MAC and its port id)")
     if backend == "horaco" and env.get("HORACO_APPLY") == "1":
         if not int(env.get("HORACO_UPLINK") or 0):
             errors.append("HORACO_UPLINK: required with HORACO_APPLY=1 (nothing on the switch undoes a change that cuts the agent off)")
@@ -750,7 +787,7 @@ def validate(env):
                 errors.append(f"{name}: expected an address of the neighbouring switch")
         if not env.get("SG200_UPLINK_MAC") and (env.get("SG200_UPLINK_SOURCE") or env.get("SG200_UPLINK_VLAN")):
             errors.append("SG200_UPLINK_SOURCE and SG200_UPLINK_VLAN need SG200_UPLINK_MAC and SG200_UPLINK_PORT")
-    if backend in ("routeros", "swos", "swos_full", "tplink", "zyxel", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg200", "sg350", "snmp"):
+    if backend in ("routeros", "swos", "swos_full", "tplink", "zyxel", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg200", "sg350", "snmp", "netgear_nsdp"):
         can = OPTIONAL.get(backend, frozenset())
         off = sorted({f for f in env.get("DEVICE_FEATURES_OFF", "").split(",") if f} - can)
         if off:
