@@ -1,5 +1,6 @@
-// tree.c, stp.c and the program of the switch chip's own processor (carrier.c), joined to a made-up switch chip. Front port 8 leads to the root of the tree, which stp.c
-// plays as well; other ports send spanning tree packets that say nothing of use, as fast as they like. The way to the root must stay open.
+// tree.c, stp.c and the program of the switch chip's own processor (carrier.c), joined to a made-up switch chip. One port leads to the root of the tree, which stp.c
+// plays as well; other ports send spanning tree packets that say nothing of use, as fast as they like. The way to the root must stay open, and yet every port must be
+// heard: BPDU guard has to shut the port it is set on.
 #include <assert.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -9,6 +10,7 @@
 
 #include "../main/config.h"
 #include "../main/tree.h"
+#include "../main/watch.h"
 
 // carrier.c for a PC. It starts every transfer and then waits for it to end: there the transfer is done.
 #define __sfr static uint8_t
@@ -21,13 +23,15 @@
 #include "../carrier/carrier.c"
 #undef main
 
-enum { UPLINK = 7, RING = 85 };        // the network port's 6 KB hold 85 such packets
+enum { RING = 85 };                    // the network port's 6 KB hold 85 such packets
 enum { BUS_US = 3500, REG_US = 30 };   // a register over the two wires: 45 bits of 75 us; and in the chip's own program, a guess on the slow side
 static uint16_t regs[65536];
 static uint8_t ring[RING][72], tx[80];
-static int first, waiting, came[8], code_bytes;
+static int first, waiting, sent_in[8], code_bytes, uplink;
 static double now, carrier_at, second_at, flood_at, away, looked_at, judge_from, end_at;   // us
 static int flooders, pace;             // ports, a bit each; packets a second from each
+static bool changes;                   // the settings and the cable of the port change on the way
+static config_t cfg;
 static bool older;                     // an older program is running in the chip
 static stp_t root;
 static ucontext_t esp, chip;
@@ -38,7 +42,7 @@ static void (*task)(void *);
 
 static void arrive(int port, const uint8_t *bpdu)
 {
-    came[port]++;
+    sent_in[port]++;
     if (waiting == RING) return;
     uint8_t *f = ring[(first + waiting++) % RING];
     memset(f, 0, 72);
@@ -54,7 +58,7 @@ static uint8_t transfer(void)          // a register, read or written by carrier
     if (carrier_at > now) swapcontext(&chip, &esp);
     if (R_GO == 3) {
         if (a == 0x1A0C && waiting) first = (first + 1) % RING, waiting--;
-        else if (a == 0x1A0D && tx[8 + 19] == 1 << UPLINK) stp_receive(&root, 0, tx + 8 + 25, 36);
+        else if (a == 0x1A0D && tx[8 + 19] == 1 << uplink) stp_receive(&root, 0, tx + 8 + 25, 36);
         else regs[a] = v;
     } else {
         v = a == 0x1A04 ? waiting : a >= 0x1A00 && a < 0x1B00 ? 0 : regs[a];
@@ -77,9 +81,31 @@ static uint8_t *move(void)             // between carrier.c's memory and the net
 
 static void judge(void)                // whether the way to the root was open since the last look
 {
-    bool open = (regs[0x0A00] >> 2 * UPLINK & 3) == 3 && stp_state(&root, 0) == STP_FORWARDING;
+    bool open = (regs[0x0A00] >> 2 * uplink & 3) == 3 && stp_state(&root, 0) == STP_FORWARDING;
     if (now > judge_from && !open) away += now - looked_at;
     looked_at = now;
+}
+
+// BPDU guard off at 60 s, on again at 80 s, the cable out from 100 to 110 s. The guard has to shut the port each time, and to let it go in between.
+static void change(void)
+{
+    static int step;
+    static uint32_t before;
+    static const int at[] = {59, 60, 79, 80, 99, 100, 109, 110};   // s
+    tree_t t;
+    if (now < 1e6) step = 0;
+    if (!changes || step == sizeof at / sizeof *at || now < at[step] * 1e6) return;
+    int p = __builtin_ctz(flooders);
+    tree_read(&t);
+    switch (step++) {
+    case 0: case 4: assert(t.shut[p] == 2 && t.state[p] == STP_DISCARDING); break;
+    case 1: before = t.heard[p]; cfg.port[p].guard = false; tree_config(&cfg); break;
+    case 2: assert(!t.shut[p] && t.heard[p] > before + 30); break;
+    case 3: cfg.port[p].guard = true; tree_config(&cfg); break;
+    case 5: regs[0x1352 + p] = 0; break;
+    case 6: assert(!t.shut[p]); break;
+    case 7: regs[0x1352 + p] = 0x16; break;
+    }
 }
 
 static void pass(double us)
@@ -98,6 +124,7 @@ static void pass(double us)
         else if (older) regs[3] = 0xA500 | ((int)(now / 20000) & 0xFF);
         else if (carrier_at < now) swapcontext(&esp, &chip);
         judge();
+        change();
         if (now > end_at) longjmp(over, 1);
     }
 }
@@ -107,6 +134,7 @@ static void pass(double us)
 bool bus_read(uint16_t reg, uint16_t *v) { pass(BUS_US); *v = regs[reg]; return true; }
 bool bus_write(uint16_t reg, uint16_t v)
 {
+    for (int i = CAME; i < 56; i++) assert(reg != box(i));   // the words after OUT were never seen to carry anything in this direction
     pass(BUS_US);
     regs[reg] = v;
     if (reg >= 0xE000) code_bytes++, older = false;
@@ -120,25 +148,24 @@ int64_t esp_timer_get_time(void) { return now; }
 void vTaskDelay(int ms) { pass(ms * 1e3); }
 int xTaskCreate(void (*f)(void *), const char *name, int stack, void *arg, int priority, void *handle) { task = f; return 1; }
 
-static void to_us(void *arg, int port, const uint8_t *bpdu, int len) { arrive(UPLINK, bpdu); }
+static void to_us(void *arg, int port, const uint8_t *bpdu, int len) { arrive(uplink, bpdu); }
 
 // Two minutes of packets from `ports`. Returns the seconds without a way to the root.
 static double flood(int ports, int packets, bool guard)
 {
     static uint8_t stack[1 << 18];
-    static config_t c;
     memset(regs, 0, sizeof regs);
-    memset(came, 0, sizeof came);
+    memset(sent_in, 0, sizeof sent_in);
     first = waiting = code_bytes = 0;
     now = carrier_at = away = looked_at = 0;
     judge_from = 40e6, end_at = judge_from + 120e6;
     second_at = rand() % 1000000 + 1, flood_at = packets ? judge_from : 1e18;
     flooders = ports, pace = packets;
-    regs[0x1352 + UPLINK] = 0x16;
-    c = (config_t){.stp = true, .priority = 0x8000};
+    regs[0x1352 + uplink] = 0x16;
+    cfg = (config_t){.stp = true, .priority = 0x8000};
     for (int p = 0; p < 8; p++) {
-        c.port[p].tree = true;
-        if (ports >> p & 1) regs[0x1352 + p] = 0x16, c.port[p].guard = guard, c.port[p].edge = EDGE_YES;
+        cfg.port[p].tree = true;
+        if (ports >> p & 1) regs[0x1352 + p] = 0x16, cfg.port[p].guard = guard, cfg.port[p].edge = EDGE_YES;
     }
     if (older) regs[0x130C] = 0x20;
     stp_init(&root, (const uint8_t[]){2, 0, 0, 0, 0, 1}, 0x1000, to_us, NULL);
@@ -147,9 +174,20 @@ static double flood(int ports, int packets, bool guard)
     chip.uc_stack.ss_sp = stack, chip.uc_stack.ss_size = sizeof stack;
     makecontext(&chip, carrier, 0);
     tree_start((const uint8_t[]){2, 0, 0, 0, 0, 9});
-    tree_config(&c);
+    tree_config(&cfg);
+    tree_t t;
+    static tree_t was;
+    tree_read(&was);
     if (!setjmp(over)) task(NULL);
-    printf("ports %02x, %4d packets/s each, BPDU guard %-3s: %5.1f s of 120 without a way to the root\n", ports, packets, guard ? "on" : "off", away / 1e6);
+    char line[1024];
+    tree_read(&t);
+    watch_line(line, sizeof line, &t, now / 1e6);
+    printf("ports %02x, %4d packets/s each, BPDU guard %-3s: %5.1f s of 120 without a way to the root; %s", ports, packets, guard ? "on" : "off", away / 1e6, line);
+    for (int p = 0; p < 8 && packets; p++) {
+        if (!(ports >> p & 1)) continue;
+        assert(guard ? t.shut[p] == 2 && t.state[p] == STP_DISCARDING && t.heard[p] > was.heard[p] : !t.shut[p] && t.heard[p] >= was.heard[p] + 20);
+        assert((uint16_t)(sent_in[p] - t.came[p]) <= 2 * packets);   // it is read once a second
+    }
     return away;
 }
 
@@ -157,9 +195,14 @@ int main(void)
 {
     setlinebuf(stdout);
     double bad = 0;
-    for (int guard = 0; guard < 2; guard++)
-        for (int i = 0; i < 5; i++) bad += flood(0x01, (const int[]){0, 2, 50, 200, 1000}[i], guard);
-    bad += flood(0x7F, 50, false);     // from all the others at once
+    for (uplink = 0; uplink < 8; uplink += 7)
+        for (int guard = 0; guard < 2; guard++)
+            for (int i = 0; i < 5; i++) bad += flood(uplink ? 0x01 : 0x02, (const int[]){0, 2, 50, 200, 1000}[i], guard);
+    uplink = 0;
+    for (int guard = 0; guard < 2; guard++) bad += flood(0xFE, 50, guard);   // from all the others at once
+    changes = true;
+    for (int p = 1; p < 8; p++) bad += flood(1 << p, 50, true);
+    changes = false;
     assert(!bad);
     older = true;                      // left running by the firmware before: it is replaced
     bad = flood(0, 0, false);

@@ -9,6 +9,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 #include "stp.h"
 
 bool bus_read(uint16_t reg, uint16_t *value);
@@ -22,8 +23,8 @@ enum {
     R_LINK = 0x1352, R_CODE_AT = 0xE000,
 };
 // The mailbox, as in carrier.c
-enum { BEAT, COUNTS, IN_SEQ, IN_ACK, IN, OUT_SEQ = IN + 18, OUT_ACK, OUT_PORTS, OUT_FLAGS, OUT = OUT_FLAGS + 4, DEAF = OUT + 18 };
-enum { MARK = 0xA6 };                  // this program's, in the upper half of BEAT; an older one, left running by the firmware before, has another and is replaced
+enum { BEAT, COUNTS, IN_SEQ, IN_ACK, IN, OUT_SEQ = IN + 18, OUT_ACK, OUT_PORTS, OUT_FLAGS, OUT = OUT_FLAGS + 4, CAME = OUT + 18 };
+enum { MARK = 0xA7 };                  // this program's, in the upper half of BEAT; an older one, left running by the firmware before, has another and is replaced
 enum { STEP_MS = 100, SILENT_MS = 3000 };
 
 static SemaphoreHandle_t lock;         // over want, wanted and shown
@@ -32,6 +33,9 @@ static tree_t shown;
 static uint8_t mac[6];
 static stp_t stp;
 static bool failed;
+static uint32_t heard[SW_PORTS];
+static uint16_t came[SW_PORTS];        // this and the next are read only to be watched
+static uint8_t taken;
 
 // --- the chip: single registers only, so that this task and the main one can share the bus (main.c locks each transfer) ----------------------------------------
 
@@ -133,6 +137,12 @@ static void fetch(uint8_t *seen)
 {
     uint16_t s = rd(box(IN_SEQ));
     if (failed || (uint8_t)s == *seen) return;
+    int port = s >> 8;
+    if (port >= SW_PORTS || !have.port[port].on || stp.port[port].tripped) {   // stp.c would not look at it: the bus is spared the tenth of a second it takes to read
+        *seen = s;
+        wr(box(IN_ACK), (uint8_t)s);
+        return;
+    }
     uint8_t b[BPDU_SIZE];
     for (int i = 0; i < 18; i++) {
         uint16_t v = rd(box(IN + i));
@@ -141,7 +151,8 @@ static void fetch(uint8_t *seen)
     if (failed) return;
     *seen = s;
     wr(box(IN_ACK), (uint8_t)s);
-    if (s >> 8 < SW_PORTS) stp_receive(&stp, s >> 8, b, BPDU_SIZE);
+    heard[port]++;
+    stp_receive(&stp, port, b, BPDU_SIZE);
 }
 
 // --- the task -----------------------------------------------------------------------------------------------------------------------------------------------
@@ -162,10 +173,13 @@ static void take_ports(void)
 static void show(bool on)
 {
     tree_t t = {.on = on};
+    memcpy(t.heard, heard, sizeof heard);
+    memcpy(t.came, came, sizeof came);
+    t.taken = taken;
     if (on) {
         for (int p = 0; p < SW_PORTS; p++) {
             const stp_port_t *q = &stp.port[p];
-            t.state[p] = stp_state(&stp, p), t.role[p] = q->role, t.edge[p] = q->oper_edge, t.shut[p] = q->tripped ? 2 : q->own_while ? 1 : 0, t.cost[p] = q->cost;
+            t.state[p] = stp_state(&stp, p), t.role[p] = q->role, t.edge[p] = q->oper_edge, t.shut[p] = q->tripped ? 2 : q->own_while ? 1 : 0, t.cost[p] = q->cost, t.guard[p] = q->guard;
         }
         memcpy(t.root, stp.root.v, 8);
     }
@@ -179,7 +193,6 @@ static void run(void *arg)
     bool on = false;
     uint8_t seen = 0;
     uint16_t set = 0xFFFF, beat = 0;
-    int deaf = -1;                     // ports whose packets the chip's program drops; -1: not told yet
     int64_t second = 0, beat_at = 0;
     for (;; vTaskDelay(pdMS_TO_TICKS(on ? STEP_MS : 500))) {
         xSemaphoreTake(lock, portMAX_DELAY);
@@ -215,7 +228,6 @@ static void run(void *arg)
             wr(box(IN_ACK), seen = rd(box(IN_SEQ)));
             if (failed) continue;
             on = true;
-            deaf = -1;
             beat_at = second = now = esp_timer_get_time() / 1000;
             ESP_LOGI(TAG, "on, priority %u", have.priority);
         }
@@ -226,14 +238,12 @@ static void run(void *arg)
             if (!failed) stp_link(&stp, p, s & 0x10, (const int[]){10, 100, 1000, 0}[s & 3], s & 4);
         }
         if (!failed) fetch(&seen);
-        int none = 0;                  // the chip goes on passing the packets of a port that is shut, and each one costs the bus a tenth of a second
-        for (int p = 0; p < SW_PORTS; p++) none |= (!have.port[p].on || stp.port[p].tripped) << p;
-        if (none != deaf && !failed) {
-            wr(box(DEAF), none);
-            if (!failed) deaf = none;
-        }
         bus_unlock();
         while (now - second >= 1000) {
+#if CONFIG_DRAGOMAN_WATCH
+            for (int p = 0; p < SW_PORTS; p++) came[p] = rd(box(CAME + p));
+            taken = rd(box(COUNTS)) >> 8;
+#endif
             stp_second(&stp);
             second += 1000;
         }
