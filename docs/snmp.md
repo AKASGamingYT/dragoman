@@ -95,6 +95,13 @@ The UniFi devices next to the switch know it by the MAC in its LLDP frames, not 
 switch's `service_mac`, so the controller does not draw a second, unknown switch. `DEVICE_MAC` keeps its Ubiquiti prefix. It needs LLDP on the
 switch. The switch's management address can still be listed as a client.
 
+## The parent's port
+
+When the neighbour on `SNMP_UPLINK` gives its port id as `Port N` (UniFi switches and switches on RTLPlayground do) or as `N`, the agent
+sends `N` as `if_table.uplink_remote_port`. The controller then draws the switch under the parent on that port, also where the parent
+reports no LLDP neighbour list of its own. Seen on a Catalyst WS-C3560V2 behind a GoodTop GT-ST018M on RTLPlayground: GoodTop port 7 -> Catalyst
+port 46 (issue #234). A neighbour that names its port in another form, or none on the uplink, leaves the field out as before.
+
 ## PoE
 
 `SNMP_POE=1` shows which ports have PoE, which of them power a device, and the switch's budget. UniFi then also offers PoE Off and
