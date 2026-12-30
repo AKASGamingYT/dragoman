@@ -22,6 +22,19 @@ CONFIRM = 20   # seconds a sent config has to read back
 UNDO_TRIES = 3
 
 
+def parse_lldp(text):
+    """RTLP_LLDP's `port=chassis_mac[/remote_port]` entries (the format settings.py checks)."""
+    out = []
+    for item in (text or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        port, _, rest = item.partition("=")
+        chassis, slash, remote = rest.partition("/")
+        out.append((int(port), chassis.strip().upper(), int(remote) if slash and remote.strip() else None))
+    return out
+
+
 class RtlPlaygroundBackend(polled.PolledBackend):
     label = "rtlplayground"
     docs = "docs/rtlplayground.md"
@@ -34,6 +47,7 @@ class RtlPlaygroundBackend(polled.PolledBackend):
         password = os.environ.get("RTLP_PW", "")
         uplink = int(os.environ.get("RTLP_UPLINK") or 0) or None
         self.protect = portcfg.port_numbers(os.environ.get("RTLP_PROTECT", ""))
+        self.lldp_neighbors = parse_lldp(os.environ.get("RTLP_LLDP", ""))
         self.read_only = os.environ.get("RTLP_READ_ONLY", "0") == "1"
         apply = os.environ.get("RTLP_APPLY", "0") == "1" and not self.read_only
         self.poe_enabled = os.environ.get("RTLP_POE", "1") == "1" and not self.read_only
@@ -95,7 +109,28 @@ class RtlPlaygroundBackend(polled.PolledBackend):
         self._sfp_ports = frozenset(int(p["port"]) for p in (ports or []) if p.get("isSFP"))
         rows = client_mod.parse_port_table(ports, traffic, l2)
         self._found([r["port_idx"] for r in rows])
-        return rows, client_mod.parse_system_info(info), [], client_mod.parse_environment(info)
+        return rows, client_mod.parse_system_info(info), self._lldp_rows(rows), client_mod.parse_environment(info)
+
+    def _lldp_rows(self, rows):
+        """RTLP_LLDP's neighbours on ports with a link: RTLPlayground sends LLDP but its API lists no neighbours."""
+        if not self.lldp_neighbors:
+            return []
+        by_idx = {r["port_idx"]: r for r in rows}
+        out = []
+        for port, chassis, remote in self.lldp_neighbors:
+            row = by_idx.get(port)
+            if not row or not row.get("up"):
+                continue
+            out.append({"chassis_id": chassis, "is_wired": True, "local_port_idx": port,
+                        "local_port_name": f"Port {port}", "port_id": f"Port {remote}" if remote else "",
+                        "port_descr": ""})
+            # The controller finds a device on a port by its identity MAC in the port's MAC table. A device
+            # dragoman poses (its DEVICE_MAC differs from the wire) is not in the switch's own FDB, so add it.
+            table = row.setdefault("mac_table", [])
+            if not any(str(e.get("mac", "")).lower() == chassis.lower() for e in table):
+                table.append({"mac": chassis.lower(), "vlan": self._mgmt_vlan})
+                row["mac_table_count"] = len(table)
+        return out
 
     def read_config(self):
         try:

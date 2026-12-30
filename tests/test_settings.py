@@ -260,6 +260,17 @@ class Validate(unittest.TestCase):
                     NETGEAR_NSDP_UPLINK_PORT_ID="Port 2")
         self.assertEqual(self.errors(both), [])
 
+    def test_rtlp_lldp_entries_are_checked(self):
+        base = dict(SIM, DEVICE_BACKEND="rtlplayground", RTLP_HOST="192.0.2.10", RTLP_PW="x")
+        self.assertEqual(settings.validate(dict(base, RTLP_LLDP="")), ([], []))
+        self.assertEqual(settings.validate(dict(base, RTLP_LLDP="7=74:83:c2:12:34:56/46,4=74:83:c2:12:34:57")),
+                         ([], []))
+        for bad in ("7", "0=74:83:c2:12:34:56", "49=74:83:c2:12:34:56", "7=not-a-mac",
+                    "7=74:83:c2:12:34:56/0", "7=74:83:c2:12:34:56/1025"):
+            errs = self.errors(dict(base, RTLP_LLDP=bad))
+            self.assertEqual(len(errs), 1, (bad, errs))
+            self.assertIn("RTLP_LLDP", errs[0])
+
     def test_an_epc_over_http_warns_and_cannot_be_pinned(self):
         epc = dict(DEVICE_BACKEND="engenius", DEVICE_MAC="02:00:00:00:00:01", INFORM_URL="http://192.0.2.1:8080/inform",
                    EPC_URL="http://192.0.2.2", EPC_EMAIL="a@example.com", EPC_PASSWORD="p")

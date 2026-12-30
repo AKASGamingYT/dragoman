@@ -122,6 +122,17 @@ def port_list(v):
     portcfg.expand_ports(v)
 
 
+def rtlp_lldp(v):
+    for item in v.split(","):
+        port, sep, rest = item.partition("=")
+        if not sep or not (port.isdigit() and 1 <= int(port) <= 48):
+            raise ValueError("must be port=mac[/port] entries separated by commas, e.g. 7=74:83:c2:12:34:56/46")
+        addr, slash, remote = rest.partition("/")
+        mac(addr.strip())
+        if slash and not (remote.isdigit() and 1 <= int(remote) <= 1024):
+            raise ValueError("the remote port after / must be 1-1024")
+
+
 def routeros_ports(v):
     portcfg.expand_ports(v, bare=True)
 
@@ -495,6 +506,10 @@ SPEC = [
             "`1` applies the translated config via `POST /cmd`; `0` only logs what it would send."),
     Setting("RTLP_READ_ONLY", "0", "rtlplayground", flag,
             "`1` only shows the switch: the controller is offered no VLANs, and its config is compared and logged."),
+    Setting("RTLP_LLDP", None, "rtlplayground", rtlp_lldp,
+            "Optional LLDP neighbours the firmware's API does not list, for the topology map: comma-separated "
+            "`port=chassis_mac[/remote_port]` (e.g. `7=74:83:c2:12:34:56/46`). Reported in `lldp_table` while that "
+            "port has a link.", empty_ok=True),
     # Juniper backend
     Setting("JUNOS_HOST", None, "junos", host, "The switch's management address.", required=True),
     Setting("JUNOS_PORT", "22", "junos", integer(1, 65535), "The SSH port that answers NETCONF (22, or 830)."),

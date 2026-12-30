@@ -1,8 +1,8 @@
 # RTLPlayground backend (RTL8372 / RTL8373)
 
-> **Showing works on two real switches. Changing is a starting point: we have no report of a change to a real one yet.**
-> PoE support requires [RTLPlayground/firmware#1116](https://github.com/RTLPlayground/firmware/pull/1116), which is still open.
-> Start with `RTLP_APPLY=0` (the default dry run) first.
+> **Showing works on real switches; changing has run on one real switch (a port off and on, issue #234), and VLAN changes
+> only on a mock.** PoE support requires [RTLPlayground/firmware#1116](https://github.com/RTLPlayground/firmware/pull/1116),
+> which is still open. Start with `RTLP_APPLY=0` (the default dry run) first.
 
 `DEVICE_BACKEND=rtlplayground` manages RTL8372/RTL8373 switches running [RTLPlayground](https://github.com/RTLPlayground/firmware)
 through their native JSON endpoints and `POST /cmd` CLI interface.
@@ -27,6 +27,7 @@ on a management network).
 | `RTLP_POE` | `1` | `1` reads and controls PoE via `/poe.json` and `poe port` |
 | `RTLP_APPLY` | `0` | `1` sends commands via `POST /cmd`; `0` logs a dry run |
 | `RTLP_READ_ONLY` | `0` | `1` hides VLAN/PoE capabilities and never changes the switch |
+| `RTLP_LLDP` | unset | Optional LLDP neighbours the API does not list: `port=mac[/port]`, comma-separated (`7=74:83:c2:12:34:56/46`) |
 
 ## Where the agent may run
 
@@ -45,6 +46,22 @@ on another port, name that port in `RTLP_PROTECT`, e.g. `RTLP_PROTECT=3,5-7`.
 - `/l2.json`: MAC table entries per port/VLAN using unprefixed hex `idx` pagination
 - `/vlanlist.json` + `/vlan.json?vid=N`: VLANs and active management VLAN (`mgmt`)
 - `/poe.json`: per-port admin state, delivery state, class, voltage (`v2 / 2`), current (mA), and computed wattage
+
+## Neighbours for the topology
+
+RTLPlayground sends LLDP and keeps it link-local per port, but its JSON API and CLI do not list the neighbours:
+`/lldp.json` is only the switch's own LLDP on/off and each port's permission, and `lldp` on the CLI takes only `on|off`.
+A switch behind a UniFi device is placed from that device's own LLDP. To show a device the switch is the parent of, name
+it in `RTLP_LLDP`:
+
+    RTLP_LLDP=7=74:83:c2:12:34:56/46
+
+Comma-separated `port=chassis_mac[/remote_port]` entries. While that port has a link, the entry goes into `lldp_table`
+(with `port_id` `Port 46` when the remote port is given), and the address is added to the port's `mac_table` when the
+switch's FDB does not list it. The second part is for a device dragoman poses with a `DEVICE_MAC` that differs from its
+wire address: the parent's FDB never holds that address, so the controller would not know which port it is on and would
+show the port's last client instead (issue #234). Only list devices dragoman poses; the upstream UniFi switch is already
+placed from its own LLDP.
 
 ## What it writes (`RTLP_APPLY=1`)
 
@@ -76,4 +93,8 @@ on another port, name that port in `RTLP_PROTECT`, e.g. `RTLP_PROTECT=3,5-7`.
 ## Proven, and not
 
 - **Proven (real hardware, dry run `RTLP_APPLY=0`):** Two MokerLink `POE-2G040210GSM` (`2M-PCB49-V1.1`, `RTL8372` + `RTL8238B`) switches running RTLPlayground (PR #747 + PR #1116), adopted cleanly as `USLP8P` (`USW-Pro-8-PoE`, `DEVICE_SYSID=60762`) on a UniFi UCG-Fiber (Network 11.1.61). Live speeds (100M / 1G / 2.5G / 10G SFP+), L2 counts, and Class 4 PoE telemetry confirmed.
-- **Not yet proven on real hardware:** `RTLP_APPLY=1` writes, and putting the old settings back.
+- **On a GoodTop GT-ST018M** (RTLPlayground `v0.1.0-8b544ef`), with UniFi Network 10.6.111 on a UniFi Express 7 (issue
+  #234): ports, links (2.5G and 1G), L2 counts, LLDP, and unused port 1 disabled then enabled again from the controller
+  with `RTLP_APPLY=1`, read back each time. No VLAN change, no PoE (this model has none), and no SFP+ module was tried.
+- **Not yet proven on real hardware:** VLAN changes with `RTLP_APPLY=1`, and putting the old settings back after a failed
+  change.
