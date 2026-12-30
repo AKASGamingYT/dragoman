@@ -18,7 +18,7 @@ import rtlplayground_client as client_mod
 
 log = logging.getLogger("dragoman.rtlplayground")
 
-READ_EVERY = 30
+READ_EVERY = 10   # seconds: below the 15 between informs, so every inform has fresh counters for the rates
 CONFIRM = 20   # seconds a sent config has to read back
 UNDO_TRIES = 3
 
