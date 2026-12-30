@@ -709,7 +709,7 @@ class TestRtlPlaygroundHttpIntegration(unittest.TestCase):
         self.assertEqual(b.poe_status(), {})
 
     def test_lldp_neighbours_from_the_setting(self):
-        os.environ["RTLP_LLDP"] = "6=02:00:00:00:00:29/46,4=02:00:00:00:00:2a"
+        os.environ["RTLP_LLDP"] = "6=02:00:00:00:00:29/46, 4=02:00:00:00:00:2a"
         b = rtlplayground.RtlPlaygroundBackend(self.tmp.name, mac="02:00:00:00:00:01")
         b.tick()
         self.assertEqual(b.lldp(), [{"chassis_id": "02:00:00:00:00:29", "is_wired": True, "local_port_idx": 6,

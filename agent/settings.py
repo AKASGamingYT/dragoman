@@ -124,12 +124,17 @@ def port_list(v):
 
 def rtlp_lldp(v):
     for item in v.split(","):
+        item = item.strip()
+        if not item:
+            continue
         port, sep, rest = item.partition("=")
+        port = port.strip()
         if not sep or not (port.isdigit() and 1 <= int(port) <= 48):
             raise ValueError("must be port=mac[/port] entries separated by commas, e.g. 7=74:83:c2:12:34:56/46")
         addr, slash, remote = rest.partition("/")
         mac(addr.strip())
-        if slash and not (remote.isdigit() and 1 <= int(remote) <= 1024):
+        remote = remote.strip()
+        if slash and remote and not (remote.isdigit() and 1 <= int(remote) <= 1024):
             raise ValueError("the remote port after / must be 1-1024")
 
 
