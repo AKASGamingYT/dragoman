@@ -618,10 +618,12 @@ class SnmpBackend(PolledBackend):
             out.append({"chassis_id": chassis_id, "is_wired": True, "local_port_idx": idx,
                         "local_port_name": f"Port {idx}", "port_descr": label(descr.get(key)),
                         "port_id": port_id})
-            if idx == self.uplink:
-                # The neighbour on the uplink port names the port it is on: "Port 7" or "7". The controller
-                # uses it for the parent's port in the topology (if_table's uplink_remote_port).
-                self.uplink_remote_port = remote_port(port_id)
+        # The neighbour on the uplink port names the port it is on: "Port 7" or "7". The controller uses it
+        # for the parent's port in the topology (if_table's uplink_remote_port). Two neighbours on that port
+        # (e.g. a phone behind a phone) may disagree or name no port, so then no port is reported.
+        uplink_ids = [n["port_id"] for n in out if n["local_port_idx"] == self.uplink]
+        if len(uplink_ids) == 1:
+            self.uplink_remote_port = remote_port(uplink_ids[0])
         return out
 
     @in_time
