@@ -264,6 +264,12 @@ def chassis_mac(kind, raw):
     return text.upper() if re.fullmatch(r"[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}", text) else None
 
 
+def remote_port(port_id):
+    """The port number a neighbour's LLDP port id names: "Port 7" or "7", else None (e.g. "Fa0/46", a MAC)."""
+    m = re.fullmatch(r"(?:Port\s+)?([1-9][0-9]{0,3})", port_id or "")
+    return int(m.group(1)) if m and int(m.group(1)) <= 1024 else None
+
+
 def pick(ifs, spec):
     """The ifIndexes of the mapped ports, in order: "auto" is every Ethernet interface but a Catalyst's management port
     (Fa0; its switch ports have a slash in the name) and VLAN interfaces, which a TP-Link says are Ethernet too
@@ -589,6 +595,7 @@ class SnmpBackend(PolledBackend):
 
     def _neighbours(self, ifs, base):
         """LLDP numbers its ports itself: matched by the interface name it gives, else as an ifIndex or bridge port."""
+        self.uplink_remote_port = None
         chassis = self.client.walk(f"{LLDP}.4.1.1.5")
         enabled, self.kinds = self._extra(f"{LLDP}.4.1.1.12") if chassis and not self.uplink else {}, {}
         if not chassis:
@@ -607,9 +614,14 @@ class SnmpBackend(PolledBackend):
                 continue
             idx, port = self.ports.index(i) + 1, remote.get(key, b"")
             printable = all(32 <= b < 127 for b in port)
+            port_id = port.decode() if printable else mac(port)
             out.append({"chassis_id": chassis_id, "is_wired": True, "local_port_idx": idx,
                         "local_port_name": f"Port {idx}", "port_descr": label(descr.get(key)),
-                        "port_id": port.decode() if printable else mac(port)})
+                        "port_id": port_id})
+            if idx == self.uplink:
+                # The neighbour on the uplink port names the port it is on: "Port 7" or "7". The controller
+                # uses it for the parent's port in the topology (if_table's uplink_remote_port).
+                self.uplink_remote_port = remote_port(port_id)
         return out
 
     @in_time

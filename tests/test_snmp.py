@@ -135,14 +135,15 @@ class SnmpTest(unittest.TestCase):
         return {r["port_idx"]: [(int(m["mac"][-2:], 16), m["vlan"]) for m in r["mac_table"]]
                 for r in b.table() if r["mac_table"]}
 
-    def backend(self, tables, **agent):
+    def backend(self, tables, env=None, **agent):
         a = Agent(tables, **agent)
         self.addCleanup(a.sock.close)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        env = mock.patch.dict(os.environ, {"SNMP_HOST": "127.0.0.1", "SNMP_PORT": str(a.port), "SNMP_COMMUNITY": "public"})
-        env.start()
-        self.addCleanup(env.stop)
+        patch = mock.patch.dict(os.environ, {"SNMP_HOST": "127.0.0.1", "SNMP_PORT": str(a.port),
+                                             "SNMP_COMMUNITY": "public", **(env or {})})
+        patch.start()
+        self.addCleanup(patch.stop)
         return snmp.SnmpBackend(tmp.name)
 
     def test_read(self):
@@ -167,6 +168,43 @@ class SnmpTest(unittest.TestCase):
         self.assertEqual([(n["chassis_id"], n["port_descr"]) for n in b.lldp()], [("02:00:00:00:00:CC", "eth3")])
         for kind, raw in ((7, b"core-switch"), (5, bytes.fromhex("010a000001")), (7, bytes.fromhex("0200000000cc"))):
             self.assertIsNone(snmp.chassis_mac(kind, raw))
+
+    def test_the_port_the_uplink_neighbour_advertises(self):
+        """The port id the neighbour on the uplink sends ("Port 7", "7") becomes if_table.uplink_remote_port."""
+        base = {k: v for k, v in mib().items() if not k.startswith(f"{LLDP}.4.1.1.7")}
+        for port_id, want in ((b"Port 5", 5), (b"7", 7), (b"1/0/5", None), (b"Port 5x", None),
+                              (b"Port 1025", None), (b"", None)):
+            tables = base | {f"{LLDP}.4.1.1.7.0.55.1": port_id}
+            with self.subTest(port_id=port_id):
+                b = self.backend(tables, env={"SNMP_UPLINK": "1"})
+                b.tick()
+                self.assertEqual(b.uplink_remote_port, want)
+        b = self.backend(mib(), env={"SNMP_UPLINK": "1"})
+        b.tick()
+        state = {"adopted": False, "inform_url": "http://192.0.2.1:8080/inform", "cfgversion": "?"}
+        with mock.patch.object(dragoman, "MAC", "02:00:00:00:00:01"):
+            self.assertEqual(dragoman.payload(state, b, "192.0.2.2")["if_table"][0]["uplink_remote_port"], 5)
+        b = self.backend(mib(), env={"SNMP_UPLINK": "0"})
+        b.tick()
+        self.assertIsNone(b.uplink_remote_port)
+
+    def test_only_the_uplink_neighbours_port_is_taken(self):
+        """A neighbour on another port does not give the parent's port, and no LLDP leaves the field out."""
+        both = mib() | {f"{LLDP}.3.7.1.3.56": b"1/0/2", f"{LLDP}.4.1.1.4.0.56.1": 4,
+                        f"{LLDP}.4.1.1.5.0.56.1": bytes.fromhex("0200000000dd"), f"{LLDP}.4.1.1.7.0.56.1": b"Port 9"}
+        for uplink, want in (("1", 5), ("2", 9)):
+            with self.subTest(uplink=uplink):
+                b = self.backend(both, env={"SNMP_UPLINK": uplink})
+                b.tick()
+                self.assertEqual(b.uplink_remote_port, want)
+        no_lldp = {k: v for k, v in mib().items() if not k.startswith(LLDP)}
+        b = self.backend(no_lldp, env={"SNMP_UPLINK": "1"})
+        b.tick()
+        self.assertIsNone(b.uplink_remote_port)
+        for text, want in (("Port 7", 7), ("7", 7), ("Port 0", None), ("Port 1024", 1024), ("Port 1025", None),
+                           ("GigabitEthernet0/7", None), ("Port 7 ", None), ("port 7", None)):
+            with self.subTest(text=text):
+                self.assertEqual(snmp.remote_port(text), want)
 
     def test_vlans(self):
         c = self.backend(mib()).read_config()
