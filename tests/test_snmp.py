@@ -160,6 +160,22 @@ class SnmpTest(unittest.TestCase):
                          [("02:00:00:00:00:CC", 1, "Port 5")])
         self.assertEqual(b.system(), {"uptime": 123})
 
+    def test_cpu_and_memory_of_a_catalyst(self):
+        """CISCO-PROCESS-MIB and CISCO-MEMORY-POOL-MIB populate the controller's system statistics."""
+        tables = mib() | {f"{snmp.OBJECT}.0": "1.3.6.1.4.1.9.1.1208",
+                          f"{snmp.CISCO_CPU}.8.1": 63,
+                          f"{snmp.CISCO_MEM}.2.1": b"Processor", f"{snmp.CISCO_MEM}.5.1": 27322816,
+                          f"{snmp.CISCO_MEM}.6.1": 40136708,
+                          f"{snmp.CISCO_MEM}.2.2": b"I/O", f"{snmp.CISCO_MEM}.5.2": 3621096,
+                          f"{snmp.CISCO_MEM}.6.2": 4767512}
+        b = self.backend(tables)
+        b.tick()
+        self.assertEqual(b.system(), {"uptime": 123, "cpu": "63", "mem_total": 67459524, "mem_used": 27322816})
+        other = {k: v for k, v in tables.items() if k != f"{snmp.OBJECT}.0"} | {f"{snmp.OBJECT}.0": "1.3.6.1.4.1.11863.5.1"}
+        b = self.backend(other)
+        b.tick()
+        self.assertEqual(b.system(), {"uptime": 123})       # non-Cisco: Cisco's tables are not read
+
     def test_a_neighbour_that_gives_its_mac_as_text(self):
         """As a Netgear GS348T reports a UniFi gateway: chassis subtype 7, "02:00:..."."""
         b = self.backend(mib() | {f"{LLDP}.4.1.1.4.0.55.1": 7, f"{LLDP}.4.1.1.5.0.55.1": b"02:00:00:00:00:cc",
