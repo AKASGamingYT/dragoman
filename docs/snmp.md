@@ -52,13 +52,16 @@ When there are fewer ports than before, UniFi keeps showing the ones that are go
 | aggregated ports | IEEE8023-LAG-MIB, CISCO-PAGP-MIB |
 | neighbours in the topology | LLDP-MIB |
 | uptime | SNMPv2-MIB |
+| CPU and memory (Cisco switches, when reported) | CISCO-PROCESS-MIB, CISCO-MEMORY-POOL-MIB |
 | PoE, with `SNMP_POE=1` | POWER-ETHERNET-MIB, CISCO-POWER-ETHERNET-EXT-MIB |
 
 A table the switch does not have leaves its part empty, also when the switch ignores the request instead of saying so; the log names
 that table once, and it is asked for again every 10 minutes. Cisco's tables are not asked for when the switch says it is another vendor's. Of a MAC table with more than 20,000 entries (one per VLAN on classic IOS)
 only about the first 20,000 are read, and the log says so. The tables of one read have four minutes together, and the MAC table
 gets no more than half of that: what is not read by then is left out, and said in the log. A switch that takes longer for the
-rest counts as one that does not answer. Temperature, CPU and duplex are not read. A port counts as
+rest counts as one that does not answer. Temperature and duplex are not read; on Cisco switches the CPU (5-minute
+average from `cpmCPUTotal5minRev`) and the "Processor" memory pool (`ciscoMemoryPoolUsed` + `ciscoMemoryPoolFree`)
+are read when those tables exist, and the controller's system statistics show them. A port counts as
 SFP+ when it runs at 10G or its name says so.
 
 **Spanning tree shows "-" on a TP-Link?** Its web interface has two settings: one for the switch (Spanning Tree, STP Config) and a Status for
