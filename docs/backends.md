@@ -14,6 +14,7 @@ These exist; each guide says what it has run on.
 | `routeros` | MikroTik RouterOS 7 | `routeros.py` | `docs/routeros.md` |
 | `swos` | MikroTik SwOS Lite | `swos.py` | `docs/swos.md` |
 | `swos_full` | MikroTik full SwOS | `swos_full.py`, `swos_full_plan.py` | `docs/swos_full.md` |
+| `homeplug` | HomePlug pair, read-only from `plctool -m` snapshots | `homeplug.py` | `docs/homeplug.md` |
 | `tplink` | TP-Link Easy Smart | `tplink.py` | `docs/tplink.md` |
 | `zyxel` | Zyxel GS1200 | `zyxel.py` | `docs/zyxel.md` |
 | `netgear_web` | Netgear GS308Ev4 | `netgear_web.py` | `docs/netgear_web.md` |

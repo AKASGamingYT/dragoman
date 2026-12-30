@@ -21,7 +21,7 @@ import portcfg
 
 EX_CONFIG = 78   # sysexits.h: configuration error
 # A variable with one of these prefixes that is not in SPEC is a typo or a leftover, never ignored silently.
-PREFIXES = ("DEVICE_", "CISCO_", "ROUTEROS_", "SWOS_", "TPLINK_", "ZYXEL_", "HORACO_", "RTLP_", "JUNOS_", "FASTIRON_", "EDGESWITCH_", "SG200_", "SG350_", "SNMP_", "GS348T_", "CATALYST_", "EPC_", "NETGEAR_", "MOBILITYEXPRESS_", "LINUXBRIDGE_", "CONTROLLER_", "HEARTBEAT_")
+PREFIXES = ("DEVICE_", "PLC_", "CISCO_", "ROUTEROS_", "SWOS_", "TPLINK_", "ZYXEL_", "HORACO_", "RTLP_", "JUNOS_", "FASTIRON_", "EDGESWITCH_", "SG200_", "SG350_", "SNMP_", "GS348T_", "CATALYST_", "EPC_", "NETGEAR_", "MOBILITYEXPRESS_", "LINUXBRIDGE_", "CONTROLLER_", "HEARTBEAT_")
 
 
 class Setting(NamedTuple):
@@ -188,10 +188,11 @@ SPEC = [
             "Where the agent keeps its key, the controller's config texts, its message log, the heartbeat and the "
             "switch's pinned identity. Mount a volume here; it must be writable by the container's user (uid 1000)."),
     Setting("DEVICE_BACKEND", "sim", "all", choice("sim", "cisco", "routeros", "swos", "swos_full", "tplink", "zyxel", "netgear_web", "horaco", "rtlplayground", "junos", "fastiron", "edgeswitch", "sg350", "snmp", "engenius", "sg200", "netgear_nsdp",
-                                             "mobilityexpress", "linuxbridge"),
+                                             "mobilityexpress", "linuxbridge", "homeplug"),
             "`sim` (a simulated switch with made-up traffic), `cisco` (a Catalyst, `docs/cisco.md`), `routeros` (a "
             "MikroTik, `docs/routeros.md`), `swos` (a MikroTik on SwOS Lite, `docs/swos.md`), "
             "`swos_full` (a MikroTik on full SwOS, `docs/swos_full.md`), "
+            "`homeplug` (a read-only powerline pair, `docs/homeplug.md`), "
             "`tplink` (a TP-Link Easy Smart, `docs/tplink.md`), `zyxel` (a Zyxel GS1200, `docs/zyxel.md`), "
             "`netgear_web` (a Netgear GS308Ev4, `docs/netgear_web.md`), `horaco` (a Horaco or the same switch under another brand, "
             "`docs/horaco.md`), `rtlplayground` (an RTL8372 or RTL8373 switch on RTLPlayground, `docs/rtlplayground.md`), "
@@ -385,6 +386,11 @@ SPEC = [
     Setting("SWOS_SHOW_VLANS", "0", "swos_full", flag,
             "`1` tells the controller that the switch has VLANs, so its record can hold the VLANs of each port. A VLAN "
             "changed there is only logged, unless `SWOS_APPLY=1`, which always tells it."),
+    # HomePlug pair, read only
+    Setting("PLC_SNAPSHOT", None, "homeplug", None, "Read-only path to a fresh `plctool -m` snapshot.", required=True),
+    Setting("PLC_FIRST", None, "homeplug", mac, "First adapter MAC (logical port 1).", required=True),
+    Setting("PLC_SECOND", None, "homeplug", mac, "Second adapter MAC (logical port 2).", required=True),
+
     # TP-Link Easy Smart backend
     Setting("TPLINK_HOST", None, "tplink", host, "The switch's management address.", required=True),
     Setting("TPLINK_PORT", "80", "tplink", integer(1, 65535), "The port of its web page (HTTP only)."),
@@ -701,7 +707,7 @@ BY_NAME = {s.name: s for s in SPEC}
 SCOPES = {"all": "all", "real": "all but sim", "sim": "sim", "cisco": "cisco", "routeros": "routeros",
           "swos": "swos", "swos_full": "swos_full", "swos_any": "swos, swos_full", "tplink": "tplink", "zyxel": "zyxel", "netgear_web": "netgear_web", "horaco": "horaco", "rtlplayground": "rtlplayground", "junos": "junos", "fastiron": "fastiron", "edgeswitch": "edgeswitch", "sg350": "sg350",
           "sg200": "sg200", "netgear_nsdp": "netgear_nsdp", "snmp": "snmp", "engenius": "engenius",
-          "mobilityexpress": "mobilityexpress", "linuxbridge": "linuxbridge", "image": "health check"}
+          "mobilityexpress": "mobilityexpress", "linuxbridge": "linuxbridge", "homeplug": "homeplug", "image": "health check"}
 
 
 # --- checking ----------------------------------------------------------------------------------------------------
