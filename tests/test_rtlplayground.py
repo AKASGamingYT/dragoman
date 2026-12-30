@@ -293,6 +293,11 @@ class TestRtlPlaygroundParsers(unittest.TestCase):
         self.assertFalse(status[3]["poe_enable"])
         self.assertEqual(status[3]["poe_power"], "0.00")
 
+    def test_parse_lldp(self):
+        self.assertEqual(rtlplayground.parse_lldp(""), [])
+        self.assertEqual(rtlplayground.parse_lldp("7=74:83:c2:12:34:56/46, 4=74:83:c2:12:34:57"),
+                         [(7, "74:83:C2:12:34:56", 46), (4, "74:83:C2:12:34:57", None)])
+
     def test_plan_refuses_uplink_mgmt_vlan_vlan1_and_protected_name(self):
         live = portcfg.Config(
             ports={
@@ -702,6 +707,24 @@ class TestRtlPlaygroundHttpIntegration(unittest.TestCase):
         self.assertEqual(b.poe_ports(), {})
         self.assertEqual(b.poe_budget(), 0)
         self.assertEqual(b.poe_status(), {})
+
+    def test_lldp_neighbours_from_the_setting(self):
+        os.environ["RTLP_LLDP"] = "6=02:00:00:00:00:29/46,4=02:00:00:00:00:2a"
+        b = rtlplayground.RtlPlaygroundBackend(self.tmp.name, mac="02:00:00:00:00:01")
+        b.tick()
+        self.assertEqual(b.lldp(), [{"chassis_id": "02:00:00:00:00:29", "is_wired": True, "local_port_idx": 6,
+                                     "local_port_name": "Port 6", "port_id": "Port 46", "port_descr": ""}])
+        rows = {r["port_idx"]: r for r in b.table()}
+        self.assertIn("02:00:00:00:00:29", [m["mac"] for m in rows[6]["mac_table"]])
+        self.assertEqual(rows[6]["mac_table_count"], len(rows[6]["mac_table"]))
+        self.assertEqual(rows[4]["mac_table"], [])      # port 4 has no link: no entry, no MAC
+        # A neighbour already in the FDB is not added twice.
+        os.environ["RTLP_LLDP"] = "6=aa:bb:cc:dd:ee:02"
+        b = rtlplayground.RtlPlaygroundBackend(self.tmp.name, mac="02:00:00:00:00:01")
+        b.tick()
+        rows = {r["port_idx"]: r for r in b.table()}
+        self.assertEqual([m["mac"] for m in rows[6]["mac_table"]], ["aa:bb:cc:dd:ee:02"])
+        self.assertEqual((b.lldp()[0]["chassis_id"], b.lldp()[0]["port_id"]), ("AA:BB:CC:DD:EE:02", ""))
 
     def test_wrong_password_backs_off(self):
         c = client_mod.Client("127.0.0.1", port=self.port, password="wrong")
