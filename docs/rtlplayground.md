@@ -43,7 +43,7 @@ on another port, name that port in `RTLP_PROTECT`, e.g. `RTLP_PROTECT=3,5-7`.
 
 - `/information.json`: uptime, hostname, firmware/PCB version, chip temperature
 - `/ports.json` + `/traffic.json`: link state, speed, copper admin enable, SFP+ presence (`sfp_found`) and DDM info, packet/error counters
-- `/counters.json?port=N`: 64-bit received/transmitted byte counters (MIB counters 0 and 1, `rx_bytes`/`tx_bytes`), which give the controller port traffic rates (`rx_bytes-r`/`tx_bytes-r`/`bytes-r`). When the endpoint is unavailable the byte counters are omitted, not faked as `0`
+- `/counters.json?port=N`: 64-bit received/transmitted byte counters (MIB counters 0 and 1, `rx_bytes`/`tx_bytes`), which give the controller port traffic rates (`rx_bytes-r`/`tx_bytes-r`/`bytes-r`). When the endpoint is unavailable or fails/times out, the failure is logged once and the byte counters are omitted, not faked as `0`
 - `/l2.json`: MAC table entries per port/VLAN using unprefixed hex `idx` pagination
 - `/vlanlist.json` + `/vlan.json?vid=N`: VLANs and active management VLAN (`mgmt`)
 - `/poe.json`: per-port admin state, delivery state, class, voltage (`v2 / 2`), current (mA), and computed wattage

@@ -55,6 +55,7 @@ class RtlPlaygroundBackend(polled.PolledBackend):
         self.client = client_mod.Client(host, port=port, password=password)
         self._poe_status = {}
         self._poe_budget = 0
+        self._counters_error = None  # the /counters.json failure already logged
         self._live = None            # read_config()'s last answer
         self._members = {}           # and the real members of its VLANs
         self._sent = {}              # {VLAN: members} that push() or its undo wrote, while it reads them back
@@ -97,9 +98,15 @@ class RtlPlaygroundBackend(polled.PolledBackend):
             try:
                 port = int(p["port"])
                 out[port] = self.client.counters(port)
-            except (client_mod.HttpError, KeyError, TypeError, ValueError) as exc:
-                log.info("rtlplayground: /counters.json unavailable (%s); leaving byte counters out", exc)
+            except (OSError, KeyError, TypeError, ValueError) as exc:
+                # A timeout or dropped connection is an OSError too: leave the byte counters out and keep reading
+                # the rest of the switch. Log the same failure once, not on every 30 s read (e.g. older firmware
+                # without /counters.json answers 404 every time).
+                if str(exc) != self._counters_error:
+                    self._counters_error = str(exc)
+                    log.info("rtlplayground: /counters.json unavailable (%s); leaving byte counters out", exc)
                 return {}
+        self._counters_error = None
         return out
 
     def _asked_poe(self, notes):

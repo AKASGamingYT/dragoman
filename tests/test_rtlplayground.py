@@ -773,8 +773,23 @@ class TestRtlPlaygroundHttpIntegration(unittest.TestCase):
         b = rtlplayground.RtlPlaygroundBackend(self.tmp.name, mac="02:00:00:00:00:01")
         with self.assertLogs("dragoman.rtlplayground", "INFO") as said:
             b.tick()
-        self.assertIn("/counters.json unavailable", "\n".join(said.output))
+            b._read_t = 0            # force a second read: the 404 is logged only once
+            b.tick()
+        lines = [line for line in said.output if "/counters.json unavailable" in line]
+        self.assertEqual(len(lines), 1)
         rows = b.table()
+        self.assertEqual(len(rows), 6)
+        self.assertNotIn("rx_bytes", rows[0])
+        self.assertNotIn("tx_bytes", rows[0])
+        self.assertEqual(rows[0]["rx_packets"], 0x200)
+
+    def test_counters_timeout_does_not_break_reading(self):
+        b = rtlplayground.RtlPlaygroundBackend(self.tmp.name, mac="02:00:00:00:00:01")
+        with mock.patch.object(b.client, "counters", side_effect=TimeoutError("timed out")) as counters:
+            with self.assertLogs("dragoman.rtlplayground", "INFO") as said:
+                rows, sys_info, _, _ = b.read_state()
+        self.assertEqual(counters.call_count, 1)        # stops at the first port that times out
+        self.assertIn("/counters.json unavailable", "\n".join(said.output))
         self.assertEqual(len(rows), 6)
         self.assertNotIn("rx_bytes", rows[0])
         self.assertNotIn("tx_bytes", rows[0])
