@@ -188,6 +188,20 @@ class SnmpTest(unittest.TestCase):
         b.tick()
         self.assertIsNone(b.uplink_remote_port)
 
+    def test_no_parent_port_when_the_uplink_has_two_neighbours(self):
+        """Two LLDP neighbours on the uplink port leave uplink_remote_port unset, whatever their port ids."""
+        second = {f"{LLDP}.4.1.1.4.0.55.2": 4, f"{LLDP}.4.1.1.5.0.55.2": bytes.fromhex("0200000000ce")}
+        for port_id, want in ((b"eth0", None), (b"Port 6", None)):
+            tables = mib() | second | {f"{LLDP}.4.1.1.7.0.55.2": port_id}
+            with self.subTest(port_id=port_id):
+                b = self.backend(tables, env={"SNMP_UPLINK": "1"})
+                b.tick()
+                self.assertEqual(b.uplink_remote_port, want)
+                self.assertEqual(sorted(n["port_id"] for n in b.lldp()), sorted(["Port 5", port_id.decode()]))
+                state = {"adopted": False, "inform_url": "http://192.0.2.1:8080/inform", "cfgversion": "?"}
+                with mock.patch.object(dragoman, "MAC", "02:00:00:00:00:01"):
+                    self.assertNotIn("uplink_remote_port", dragoman.payload(state, b, "192.0.2.2")["if_table"][0])
+
     def test_only_the_uplink_neighbours_port_is_taken(self):
         """A neighbour on another port does not give the parent's port, and no LLDP leaves the field out."""
         both = mib() | {f"{LLDP}.3.7.1.3.56": b"1/0/2", f"{LLDP}.4.1.1.4.0.56.1": 4,

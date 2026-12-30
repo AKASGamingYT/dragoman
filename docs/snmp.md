@@ -100,7 +100,7 @@ switch. The switch's management address can still be listed as a client.
 When the neighbour on `SNMP_UPLINK` gives its port id as `Port N` (UniFi switches and switches on RTLPlayground do) or as `N`, the agent
 sends `N` as `if_table.uplink_remote_port`. The controller then draws the switch under the parent on that port, also where the parent
 reports no LLDP neighbour list of its own. Seen on a Catalyst WS-C3560V2 behind a GoodTop GT-ST018M on RTLPlayground: GoodTop port 7 -> Catalyst
-port 46 (issue #234). A neighbour that names its port in another form, or none on the uplink, leaves the field out as before.
+port 46 (issue #234). A neighbour that names its port in another form, none on the uplink, or more than one neighbour on the uplink port, leaves the field out as before.
 
 ## PoE
 
