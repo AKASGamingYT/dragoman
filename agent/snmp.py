@@ -57,6 +57,7 @@ VLAN_BUDGET, VLAN_RETRY = 5, 600   # seconds: for the VLANs of one read, and bef
 # PoE: both port tables have the same index, "group.port"
 PSE, MAIN_PSE = "1.3.6.1.2.1.105.1.1.1", "1.3.6.1.2.1.105.1.3.1.1"            # pethPsePortEntry, pethMainPseEntry
 CISCO_PSE, CISCO_MAIN = "1.3.6.1.4.1.9.9.402.1.2.1", "1.3.6.1.4.1.9.9.402.1.3.1"   # cpeExtPsePortEntry, cpeExtMainPseEntry
+CISCO_CPU, CISCO_MEM = "1.3.6.1.4.1.9.9.109.1.1.1.1", "1.3.6.1.4.1.9.9.48.1.1.1"   # cpmCPUTotalEntry, ciscoMemoryPoolEntry
 POE_COLUMNS = {
     "admin": f"{PSE}.3", "detect": f"{PSE}.6", "class": f"{PSE}.10",
     "enable": f"{CISCO_PSE}.1", "max": f"{CISCO_PSE}.6", "drawn": f"{CISCO_PSE}.9", "entity": f"{CISCO_PSE}.11"}
@@ -436,7 +437,27 @@ class SnmpBackend(PolledBackend):
         if not self.uplink:
             self._read_gateway()
         ticks = next(iter(self.client.walk(UPTIME).values()), None)
-        return rows, {} if ticks is None else {"uptime": ticks // 100}, self._neighbours(ifs, base), {}
+        system = {} if ticks is None else {"uptime": ticks // 100}
+        if self._is_cisco():
+            system.update(self._read_sys_stats())
+        return rows, system, self._neighbours(ifs, base), {}
+
+    def _read_sys_stats(self):
+        """CPU and Processor memory of a Cisco switch, when CISCO-PROCESS-MIB and CISCO-MEMORY-POOL-MIB answer."""
+        out = {}
+        cpu = self._extra(f"{CISCO_CPU}.8")         # cpmCPUTotal5minRev
+        values = [v for v in cpu.values() if isinstance(v, int) and 0 <= v <= 100]
+        if values:
+            out["cpu"] = str(max(values))
+        names, used, free = (self._extra(f"{CISCO_MEM}.{n}") for n in (2, 5, 6))
+        for key in sorted(names, key=lambda k: int(k) if str(k).isdigit() else 0):
+            if label(names[key]).lower() != "processor":
+                continue
+            u, f = used.get(key), free.get(key)
+            if isinstance(u, int) and isinstance(f, int) and u + f > 0:
+                out.update(mem_total=u + f, mem_used=u)
+            break
+        return out
 
     def _channels(self):
         """{ifIndex of an aggregation: [its UniFi ports]}. A switch may give each port in none an aggregation of its own: such a one
