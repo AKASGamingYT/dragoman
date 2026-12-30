@@ -31,7 +31,7 @@ def parse_lldp(text):
             continue
         port, _, rest = item.partition("=")
         chassis, slash, remote = rest.partition("/")
-        out.append((int(port), chassis.strip().upper(), int(remote) if slash and remote.strip() else None))
+        out.append((int(port.strip()), chassis.strip().upper(), int(remote.strip()) if slash and remote.strip() else None))
     return out
 
 
