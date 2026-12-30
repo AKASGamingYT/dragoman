@@ -90,6 +90,18 @@ class RtlPlaygroundBackend(polled.PolledBackend):
         self._poe_budget = budget
         return poe_json
 
+    def _read_counters(self, ports):
+        """The /counters.json?port=N lists by physical port; empty when the firmware does not have it."""
+        out = {}
+        for p in ports or []:
+            try:
+                port = int(p["port"])
+                out[port] = self.client.counters(port)
+            except (client_mod.HttpError, KeyError, TypeError, ValueError) as exc:
+                log.info("rtlplayground: /counters.json unavailable (%s); leaving byte counters out", exc)
+                return {}
+        return out
+
     def _asked_poe(self, notes):
         """{port: power on or off} as the controller's config has it. A port it says nothing about is left out."""
         kv = client_mod.parse_system_cfg_kv(self._cfg)
@@ -106,9 +118,10 @@ class RtlPlaygroundBackend(polled.PolledBackend):
         ports = self.client.ports()
         traffic = self.client.traffic()
         l2 = self.client.l2_all()
+        counters = self._read_counters(ports)
         self._read_poe()
         self._sfp_ports = frozenset(int(p["port"]) for p in (ports or []) if p.get("isSFP"))
-        rows = client_mod.parse_port_table(ports, traffic, l2)
+        rows = client_mod.parse_port_table(ports, traffic, l2, counters)
         self._found([r["port_idx"] for r in rows])
         system = client_mod.parse_system_info(info)
         if re.fullmatch(r"([0-9a-f]{2}:){5}[0-9a-f]{2}", system.get("mac", "")):

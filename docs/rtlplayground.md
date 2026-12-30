@@ -42,7 +42,8 @@ on another port, name that port in `RTLP_PROTECT`, e.g. `RTLP_PROTECT=3,5-7`.
 ## What it reads
 
 - `/information.json`: uptime, hostname, firmware/PCB version, chip temperature
-- `/ports.json` + `/traffic.json`: link state, speed, copper admin enable, SFP+ presence (`sfp_found`) and DDM info, packet/error counters (byte counters are omitted, not faked as `0`)
+- `/ports.json` + `/traffic.json`: link state, speed, copper admin enable, SFP+ presence (`sfp_found`) and DDM info, packet/error counters
+- `/counters.json?port=N`: 64-bit received/transmitted byte counters (MIB counters 0 and 1, `rx_bytes`/`tx_bytes`), which give the controller port traffic rates (`rx_bytes-r`/`tx_bytes-r`/`bytes-r`). When the endpoint is unavailable the byte counters are omitted, not faked as `0`
 - `/l2.json`: MAC table entries per port/VLAN using unprefixed hex `idx` pagination
 - `/vlanlist.json` + `/vlan.json?vid=N`: VLANs and active management VLAN (`mgmt`)
 - `/poe.json`: per-port admin state, delivery state, class, voltage (`v2 / 2`), current (mA), and computed wattage
@@ -98,7 +99,8 @@ placed from its own LLDP.
 - **On a GoodTop GT-ST018M** (RTLPlayground `v0.1.0-8b544ef`), with UniFi Network 10.6.111 on a UniFi Express 7 (issue
   #234): ports, links (2.5G and 1G), L2 counts, LLDP, and unused port 1 disabled then enabled again from the controller
   with `RTLP_APPLY=1`, read back each time. Then, with ports 4 to 8 in `RTLP_PROTECT`, port 1 was moved to a new VLAN 100 (untagged) and
-  back; the other ports kept their VLANs, and the switch ended as it began. No tagged VLAN, no PoE (this model has none), and no SFP+
-  module was tried.
+  back; the other ports kept their VLANs, and the switch ended as it began. The port byte counters from `/counters.json` were
+  read too: the controller showed the ports' `rx_bytes`/`tx_bytes` totals and nonzero traffic rates on ports 4, 5, 7 and 8.
+  No tagged VLAN, no PoE (this model has none), and no SFP+ module was tried.
 - **Not yet proven on real hardware:** tagged VLANs, port names and PoE with `RTLP_APPLY=1`, and putting the old settings back after a failed
   change.
